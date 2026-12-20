@@ -1,0 +1,4 @@
+/* Component-scoped helpers (styling primarily powered by Tailwind CSS v4) */
+:host {
+  display: block;
+}

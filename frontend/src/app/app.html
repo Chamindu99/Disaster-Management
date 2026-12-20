@@ -1,0 +1,937 @@
+<div class="min-h-screen bg-slate-100 text-slate-900">
+  <!-- Command Top Header -->
+  <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30 shadow-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="h-10 w-10 rounded-lg bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-300 font-bold text-sm tracking-tight">
+          DMC
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">
+              Intelligent Disaster Response &amp; Emergency Coordination System
+            </h1>
+
+          </div>
+<!--          <p class="text-xs text-slate-400">-->
+<!--            Hybrid Multi-Agent Architecture (Observe &rarr; Think &rarr; Act) &bull; Sri Lanka District Coordination Console-->
+<!--          </p>-->
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        @if (state(); as s) {
+          <span
+            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border"
+            [ngClass]="{
+              'bg-emerald-500/15 text-emerald-300 border-emerald-500/40': s.mode === 'llm_gemini',
+              'bg-purple-500/15 text-purple-200 border-purple-400/40': s.mode === 'rule_fallback',
+              'bg-slate-800 text-slate-300 border-slate-700': s.mode === 'idle'
+            }"
+          >
+            <span
+              class="h-2 w-2 rounded-full"
+              [ngClass]="{
+                'bg-emerald-400': s.mode === 'llm_gemini',
+                'bg-purple-400': s.mode === 'rule_fallback',
+                'bg-slate-400': s.mode === 'idle'
+              }"
+            ></span>
+            @if (s.mode === 'llm_gemini') {
+              Mode: Gemini LLM
+            } @else if (s.mode === 'rule_fallback') {
+              Mode: Rule-Based Fallback
+            } @else {
+              Mode: Standby
+            }
+          </span>
+
+          <span
+            class="text-[11px] px-2 py-1 rounded border font-mono"
+            [ngClass]="
+              s.llm_configured
+                ? 'bg-sky-500/10 text-sky-300 border-sky-500/30'
+                : 'bg-slate-800 text-slate-400 border-slate-700'
+            "
+          >
+            {{ s.llm_configured ? 'GEMINI_API_KEY: SET' : 'GEMINI_API_KEY: UNSET' }}
+          </span>
+        }
+
+        <button
+          type="button"
+          (click)="exportJson()"
+          [disabled]="!state()"
+          class="px-3 py-1.5 rounded-md text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 disabled:opacity-50 transition cursor-pointer"
+        >
+          Export JSON
+        </button>
+        <button
+          type="button"
+          (click)="exportCsv()"
+          [disabled]="!state()"
+          class="px-3 py-1.5 rounded-md text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 disabled:opacity-50 transition cursor-pointer"
+        >
+          Export CSV
+        </button>
+        <button
+          type="button"
+          (click)="resetSystem()"
+          [disabled]="loading() || simulating()"
+          class="px-3 py-1.5 rounded-md text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white disabled:opacity-50 transition cursor-pointer"
+        >
+          Reset Pools
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- Alerts / Banners -->
+    @if (errorMessage(); as err) {
+      <div class="rounded-lg bg-rose-50 border border-rose-300 px-4 py-3 text-sm text-rose-800 flex items-center justify-between gap-3">
+        <span><strong>Connection / Execution Error:</strong> {{ err }}</span>
+        <button
+          type="button"
+          (click)="refreshState()"
+          class="px-2.5 py-1 rounded bg-rose-700 text-white text-xs font-semibold hover:bg-rose-800 cursor-pointer"
+        >
+          Retry
+        </button>
+      </div>
+    }
+
+    @if (statusBanner(); as msg) {
+      <div class="rounded-lg bg-emerald-50 border border-emerald-300 px-4 py-2.5 text-xs sm:text-sm text-emerald-900 flex items-center justify-between gap-3">
+        <span>{{ msg }}</span>
+        <button
+          type="button"
+          (click)="statusBanner.set(null)"
+          class="text-emerald-700 hover:text-emerald-950 font-semibold text-xs cursor-pointer"
+        >
+          Dismiss
+        </button>
+      </div>
+    }
+
+    <!-- KPI Summary Strip -->
+    <section class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+      <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs">
+        <div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Active Incidents</div>
+        <div class="mt-1 text-2xl font-bold font-mono text-slate-900">{{ kpiSummary().incidents }}</div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs">
+        <div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Avg Fulfillment</div>
+        <div
+          class="mt-1 text-2xl font-bold font-mono"
+          [ngClass]="kpiSummary().avgFulfillment >= 90 ? 'text-emerald-700' : 'text-amber-700'"
+        >
+          {{ kpiSummary().avgFulfillment }}%
+        </div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs">
+        <div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Negotiation Transfers</div>
+        <div class="mt-1 text-2xl font-bold font-mono text-sky-700">{{ kpiSummary().transfersAccepted }}</div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs">
+        <div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Unmet Deficit Units</div>
+        <div
+          class="mt-1 text-2xl font-bold font-mono"
+          [ngClass]="kpiSummary().totalDeficitUnits === 0 ? 'text-emerald-700' : 'text-rose-700'"
+        >
+          {{ kpiSummary().totalDeficitUnits }}
+        </div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs col-span-2 sm:col-span-1">
+        <div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">MessageBus Events</div>
+        <div class="mt-1 text-2xl font-bold font-mono text-indigo-700">{{ kpiSummary().busEvents }}</div>
+      </div>
+    </section>
+
+    <!-- Row 1: Alert Simulator + Observe -> Think -> Act Visualizer -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Alert Simulator Panel -->
+      <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden flex flex-col">
+        <div class="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between flex-wrap gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">Alert Simulator &amp; Multi-Incident Dispatcher</h2>
+            <p class="text-xs text-slate-500">Select a Sri Lankan disaster preset or author English / Sinhala alerts</p>
+          </div>
+          <div class="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 text-xs font-semibold">
+            <button
+              type="button"
+              (click)="inputMode.set('raw')"
+              class="px-2.5 py-1 rounded-md transition cursor-pointer"
+              [ngClass]="inputMode() === 'raw' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'"
+            >
+              Raw Alert (SI / EN)
+            </button>
+            <button
+              type="button"
+              (click)="inputMode.set('structured')"
+              class="px-2.5 py-1 rounded-md transition cursor-pointer"
+              [ngClass]="inputMode() === 'structured' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'"
+            >
+              Multi-Incident Form
+            </button>
+          </div>
+        </div>
+
+        <div class="p-5 space-y-4 flex-1">
+          <!-- Preset Scenarios -->
+          @if (state()?.presets; as presets) {
+            <div>
+              <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
+                Preset Scenarios (1-Click Viva Demos)
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                @for (preset of presets; track preset.id) {
+                  <div class="rounded-lg border border-slate-200 hover:border-sky-400 bg-slate-50/70 p-3 flex flex-col justify-between gap-2 transition">
+                    <div>
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-slate-900 leading-snug">{{ preset.title }}</span>
+                        <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 shrink-0">
+                          {{ preset.language_tag }}
+                        </span>
+                      </div>
+                      <p class="mt-1 text-[11px] text-slate-600 leading-relaxed">{{ preset.subtitle }}</p>
+                    </div>
+                    <div class="flex items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        (click)="applyPreset(preset, true)"
+                        [disabled]="simulating()"
+                        class="flex-1 px-2.5 py-1 rounded text-[11px] font-semibold bg-sky-600 hover:bg-sky-700 text-white disabled:opacity-50 transition cursor-pointer"
+                      >
+                        Run Now
+                      </button>
+                      <button
+                        type="button"
+                        (click)="applyPreset(preset, false)"
+                        class="px-2.5 py-1 rounded text-[11px] font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 transition cursor-pointer"
+                      >
+                        Load
+                      </button>
+                    </div>
+                  </div>
+                }
+              </div>
+            </div>
+          }
+
+          <!-- Scenario Name & Triage Mode -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Scenario Label (for runs_log.json)</label>
+              <input
+                type="text"
+                [ngModel]="scenarioName()"
+                (ngModelChange)="scenarioName.set($event)"
+                class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500"
+                placeholder="e.g. Kalutara Dual Crisis Viva Test"
+              />
+            </div>
+            <div class="flex items-end">
+              <label class="flex items-center gap-2.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  [ngModel]="useLlm()"
+                  (ngModelChange)="useLlm.set($event)"
+                  class="rounded border-slate-300 text-sky-600 focus:ring-sky-500 h-4 w-4"
+                />
+                <span class="text-xs leading-tight">
+                  <strong class="block text-slate-800">Try Gemini LLM First</strong>
+                  <span class="text-[11px] text-slate-500">Auto-falls back to deterministic rules if offline/unset</span>
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Raw Alert Text Input -->
+          @if (inputMode() === 'raw') {
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">
+                Incoming Raw Emergency Alert(s) — 1 alert per line (English / සිංහල supported)
+              </label>
+              <textarea
+                rows="4"
+                [ngModel]="rawAlertText()"
+                (ngModelChange)="rawAlertText.set($event)"
+                class="w-full rounded-lg border border-slate-300 p-3 text-xs font-mono leading-relaxed focus:outline-none focus:ring-2 focus:ring-sky-500"
+                placeholder="Enter English or Sinhala alert text (one incident per line)..."
+              ></textarea>
+            </div>
+          } @else {
+            <!-- Structured Multi-Incident Builder -->
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold text-slate-700">
+                  Simultaneous Incidents ({{ structuredDrafts().length }})
+                </span>
+                <button
+                  type="button"
+                  (click)="addStructuredIncident()"
+                  class="px-2.5 py-1 rounded text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 cursor-pointer"
+                >
+                  + Add Location
+                </button>
+              </div>
+
+              <div class="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+                @for (item of structuredDrafts(); track $index) {
+                  <div class="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-[11px] font-bold text-slate-600 uppercase">Incident #{{ $index + 1 }}</span>
+                      @if (structuredDrafts().length > 1) {
+                        <button
+                          type="button"
+                          (click)="removeStructuredIncident($index)"
+                          class="text-[11px] text-rose-600 hover:text-rose-800 font-semibold cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      }
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      <input
+                        type="text"
+                        [(ngModel)]="item.location"
+                        placeholder="Location name"
+                        class="col-span-2 sm:col-span-1 rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                      />
+                      <select
+                        [(ngModel)]="item.district"
+                        class="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                      >
+                        @for (d of supportedDistricts; track d) {
+                          <option [value]="d">{{ d }}</option>
+                        }
+                      </select>
+                      <select
+                        [(ngModel)]="item.disaster_type"
+                        class="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                      >
+                        @for (dt of disasterTypes; track dt.value) {
+                          <option [value]="dt.value">{{ dt.label }}</option>
+                        }
+                      </select>
+                    </div>
+                    <div class="grid grid-cols-4 gap-2 text-[11px]">
+                      <label class="block">
+                        <span class="text-slate-500">Displaced</span>
+                        <input
+                          type="number"
+                          min="0"
+                          [(ngModel)]="item.displaced_count"
+                          class="mt-0.5 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs font-mono"
+                        />
+                      </label>
+                      <label class="block">
+                        <span class="text-slate-500">Delay (hrs)</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.5"
+                          [(ngModel)]="item.delay_hours"
+                          class="mt-0.5 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs font-mono"
+                        />
+                      </label>
+                      <label class="block">
+                        <span class="text-slate-500">Injured</span>
+                        <input
+                          type="number"
+                          min="0"
+                          [(ngModel)]="item.injured_count"
+                          class="mt-0.5 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs font-mono"
+                        />
+                      </label>
+                      <label class="flex items-center gap-1.5 pt-4 cursor-pointer">
+                        <input type="checkbox" [(ngModel)]="item.trapped_or_isolated" class="rounded" />
+                        <span class="text-slate-700 font-medium">Isolated</span>
+                      </label>
+                    </div>
+                  </div>
+                }
+              </div>
+            </div>
+          }
+
+          <!-- Action Bar -->
+          <div class="pt-1 flex items-center justify-between gap-3">
+            <button
+              type="button"
+              (click)="runSimulation()"
+              [disabled]="simulating()"
+              class="flex-1 py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-xs disabled:opacity-50 transition cursor-pointer"
+            >
+              @if (simulating()) {
+                Running Observe &rarr; Think &rarr; Act Pipeline...
+              } @else {
+                Execute Multi-Agent Simulation (Observe &rarr; Think &rarr; Act)
+              }
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step-by-Step Observe -> Think -> Act Visualizer -->
+      <div class="lg:col-span-5 bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden flex flex-col">
+        <div class="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">Observe &rarr; Think &rarr; Act Visualizer</h2>
+            <p class="text-xs text-slate-500">Live execution trace of the 3 cooperating agents</p>
+          </div>
+          @if (lastRun(); as run) {
+            <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-900 text-white">
+              {{ run.run_id }}
+            </span>
+          }
+        </div>
+
+        <div class="p-5 flex-1 flex flex-col justify-between space-y-4">
+          @if (lastRun(); as run) {
+            <!-- Fallback / LLM Mode Callout -->
+            <div
+              class="rounded-lg border px-3.5 py-2.5 text-xs"
+              [ngClass]="
+                run.mode === 'llm_gemini'
+                  ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                  : 'bg-purple-50 border-purple-300 text-purple-900'
+              "
+            >
+              <div class="font-bold flex items-center justify-between">
+                <span>
+                  Triage Engine:
+                  {{ run.mode === 'llm_gemini' ? 'Gemini LLM (Validated JSON)' : 'Deterministic Rule-Fallback' }}
+                </span>
+                <span class="font-mono text-[10px] uppercase px-1.5 py-0.5 rounded bg-white/80 border">
+                  {{ run.mode }}
+                </span>
+              </div>
+              @if (run.fallback_reason) {
+                <p class="mt-1 text-[11px] opacity-90">{{ run.fallback_reason }}</p>
+              }
+            </div>
+
+            <!-- 4 Stage Stepper -->
+            <div class="space-y-2">
+              @for (phase of run.phases; track phase.phase; let idx = $index) {
+                <button
+                  type="button"
+                  (click)="selectedPhaseIndex.set(idx)"
+                  class="w-full text-left rounded-lg border p-3 transition cursor-pointer"
+                  [ngClass]="
+                    selectedPhaseIndex() === idx
+                      ? 'border-sky-500 bg-sky-50/70 ring-1 ring-sky-400'
+                      : 'border-slate-200 hover:border-slate-300 bg-white'
+                  "
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                      <span
+                        class="h-5 w-5 rounded-full text-[11px] font-bold flex items-center justify-center"
+                        [ngClass]="
+                          selectedPhaseIndex() === idx
+                            ? 'bg-sky-600 text-white'
+                            : 'bg-slate-200 text-slate-700'
+                        "
+                      >
+                        {{ idx + 1 }}
+                      </span>
+                      <span class="text-xs font-bold text-slate-900">{{ phase.phase }}</span>
+                      <span class="text-[11px] text-slate-500">&bull; {{ phase.agent }}</span>
+                    </div>
+                    <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                      {{ phase.mode }}
+                    </span>
+                  </div>
+                  <p class="mt-1.5 text-xs text-slate-700 leading-snug">{{ phase.summary }}</p>
+                </button>
+              }
+            </div>
+
+            <!-- Selected Stage Payload Inspector -->
+            @if (activePhase(); as ap) {
+              <div class="rounded-lg bg-slate-900 text-slate-100 p-3">
+                <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1.5 font-mono">
+                  <span>{{ ap.phase }} TRACE PAYLOAD</span>
+                  <span>{{ formatTime(ap.timestamp) }}</span>
+                </div>
+                <pre class="text-[11px] font-mono overflow-x-auto max-h-40 leading-relaxed text-emerald-300">{{ formatJson(ap.details) }}</pre>
+              </div>
+            }
+          } @else {
+            <div class="flex-1 flex flex-col items-center justify-center text-center py-8 px-4 border-2 border-dashed border-slate-200 rounded-xl">
+              <div class="text-sm font-bold text-slate-700">Ready to Coordinate</div>
+              <p class="mt-1 text-xs text-slate-500 max-w-xs">
+                Click <strong>Run Now</strong> on the <em>Kalutara Dual High-Risk Crisis</em> preset (or submit custom English/Sinhala text) to inspect the step-by-step Observe &rarr; Think &rarr; Act trace.
+              </p>
+              <div class="mt-4 grid grid-cols-3 gap-2 text-[11px] text-slate-600 w-full max-w-sm">
+                <div class="rounded bg-slate-50 border border-slate-200 p-2">
+                  <div class="font-bold text-slate-800">1. RiskTriage</div>
+                  <div>Observe + Think</div>
+                </div>
+                <div class="rounded bg-slate-50 border border-slate-200 p-2">
+                  <div class="font-bold text-slate-800">2. Allocation</div>
+                  <div>Rank + Local Pool</div>
+                </div>
+                <div class="rounded bg-slate-50 border border-slate-200 p-2">
+                  <div class="font-bold text-slate-800">3. Negotiation</div>
+                  <div>Surplus + Central</div>
+                </div>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+    </section>
+
+    <!-- Row 2: District Resource Pool Cards (6 Districts + DMC Central Reserve) -->
+    <section class="space-y-3">
+      <div class="flex items-center justify-between flex-wrap gap-2">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Sri Lankan District Resource Pools (Initial vs. Remaining)</h2>
+          <p class="text-xs text-slate-500">
+            Strict zero-negative-stock invariant enforced across all 6 districts and the DMC National Central Reserve
+          </p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        @for (pool of districtList(); track pool.district) {
+          <div class="bg-white rounded-xl border border-slate-200 shadow-xs p-4 flex flex-col justify-between gap-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-2">
+                  <h3 class="text-sm font-bold text-slate-900">{{ pool.district }}</h3>
+                  <span class="text-xs text-slate-500">{{ pool.sinhala_name }}</span>
+                </div>
+                <div class="text-[11px] text-slate-500">
+                  {{ pool.province }} Province &bull; Neighbors: {{ pool.neighbors.join(', ') }}
+                </div>
+              </div>
+              <div class="flex flex-col items-end gap-1">
+                @if (bundleTotal(pool.borrowed_in) > 0) {
+                  <span class="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 border border-sky-200">
+                    +{{ bundleTotal(pool.borrowed_in) }} borrowed
+                  </span>
+                }
+                @if (bundleTotal(pool.lent_out) > 0) {
+                  <span class="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200">
+                    -{{ bundleTotal(pool.lent_out) }} lent out
+                  </span>
+                }
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              @for (res of resourceKeys; track res) {
+                <div>
+                  <div class="flex items-center justify-between text-xs mb-0.5">
+                    <span class="text-slate-600 font-medium">{{ resourceLabels[res] }}</span>
+                    <div class="font-mono text-[11px] flex items-center gap-1.5">
+                      @if (pool.allocated_local[res] > 0) {
+                        <span class="text-slate-400" title="Allocated locally">loc:{{ pool.allocated_local[res] }}</span>
+                      }
+                      @if (pool.lent_out[res] > 0) {
+                        <span class="text-amber-600" title="Lent to other districts">lent:{{ pool.lent_out[res] }}</span>
+                      }
+                      <span
+                        class="font-bold"
+                        [ngClass]="pool.remaining[res] === 0 ? 'text-rose-600' : 'text-slate-900'"
+                      >
+                        {{ pool.remaining[res] }} / {{ pool.initial[res] }}
+                      </span>
+                    </div>
+                  </div>
+                  <div class="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                    <div
+                      class="h-full rounded-full transition-all duration-300"
+                      [ngClass]="barColor(pool.remaining[res], pool.initial[res])"
+                      [style.width.%]="remainingPct(pool.remaining[res], pool.initial[res])"
+                    ></div>
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        }
+      </div>
+
+      <!-- Central Reserve Card -->
+      @if (state()?.central_reserve; as central) {
+        <div class="bg-slate-900 text-white rounded-xl border border-slate-800 p-4 shadow-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="text-sm font-bold text-white">{{ central.name }}</h3>
+              <p class="text-xs text-slate-400">
+                Tier-3 National Fallback Pool — engaged only after district neighbors &amp; secondary surplus reserves are exhausted
+              </p>
+            </div>
+            <span class="text-xs font-mono px-2.5 py-1 rounded bg-slate-800 border border-slate-700 text-emerald-300">
+              Total Dispatched: {{ bundleTotal(central.dispatched) }} units
+            </span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            @for (res of resourceKeys; track res) {
+              <div class="rounded-lg bg-slate-800/80 border border-slate-700 p-2.5">
+                <div class="text-[11px] text-slate-400">{{ resourceLabels[res] }}</div>
+                <div class="mt-0.5 text-sm font-bold font-mono text-white">
+                  {{ central.remaining[res] }} <span class="text-slate-400 font-normal">/ {{ central.initial[res] }}</span>
+                </div>
+                <div class="mt-1 h-1.5 w-full rounded-full bg-slate-700 overflow-hidden">
+                  <div
+                    class="h-full rounded-full bg-emerald-400 transition-all duration-300"
+                    [style.width.%]="remainingPct(central.remaining[res], central.initial[res])"
+                  ></div>
+                </div>
+              </div>
+            }
+          </div>
+        </div>
+      }
+    </section>
+
+    <!-- Row 3: Final Allocation & Deficit Summary Table -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900">Final Allocation &amp; Deficit Summary (Priority-Ranked)</h2>
+          <p class="text-xs text-slate-500">
+            Format per cell: <span class="font-mono">Total (Local + Negotiated) / Requested</span> &bull; Deficits highlighted in rose
+          </p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            (click)="exportJson()"
+            class="px-2.5 py-1 rounded text-xs font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 cursor-pointer"
+          >
+            Download JSON Appendix
+          </button>
+          <button
+            type="button"
+            (click)="exportCsv()"
+            class="px-2.5 py-1 rounded text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white cursor-pointer"
+          >
+            Download CSV Appendix
+          </button>
+        </div>
+      </div>
+
+      @if ((state()?.allocations?.length ?? 0) === 0) {
+        <div class="p-8 text-center text-xs text-slate-500">
+          No allocations recorded yet. Run a preset or custom simulation above to populate ranked allocations and deficits.
+        </div>
+      } @else {
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-slate-200 text-xs">
+            <thead class="bg-slate-50 text-slate-600 uppercase text-[10px] tracking-wider font-semibold">
+              <tr>
+                <th class="px-3 py-2.5 text-left">Rank</th>
+                <th class="px-3 py-2.5 text-left">Incident &amp; District</th>
+                <th class="px-3 py-2.5 text-left">Risk / Tier</th>
+                @for (res of resourceKeys; track res) {
+                  <th class="px-3 py-2.5 text-right">{{ resourceLabels[res] }}</th>
+                }
+                <th class="px-3 py-2.5 text-right">Fulfillment</th>
+                <th class="px-3 py-2.5 text-left">Borrowing Sources</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200">
+              @for (alloc of state()!.allocations; track alloc.incident_id) {
+                <tr class="hover:bg-slate-50/80 align-top">
+                  <td class="px-3 py-3 font-mono whitespace-nowrap">
+                    <div class="font-bold text-slate-900">#{{ alloc.priority_rank }}</div>
+                    <div class="text-[10px] text-slate-500">{{ alloc.district }} #{{ alloc.district_rank }}</div>
+                  </td>
+                  <td class="px-3 py-3 max-w-xs">
+                    <div class="font-bold text-slate-900">{{ alloc.location }}</div>
+                    <div class="text-[11px] text-slate-600">
+                      {{ alloc.district }} &bull; <span class="font-mono">{{ alloc.disaster_type }}</span> &bull;
+                      <span class="font-mono text-[10px]">{{ alloc.incident_id }}</span>
+                    </div>
+                    <p class="mt-1 text-[11px] text-slate-500 leading-snug">
+                      {{ getReasoningForIncident(alloc.incident_id) }}
+                    </p>
+                  </td>
+                  <td class="px-3 py-3 whitespace-nowrap">
+                    <div class="font-mono font-bold text-sm text-slate-900">{{ alloc.risk_score }}/100</div>
+                    <span
+                      class="inline-block mt-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded border"
+                      [ngClass]="priorityBadgeClass(alloc.priority_tier)"
+                    >
+                      {{ alloc.priority_tier }}
+                    </span>
+                    <div class="mt-0.5 text-[10px] font-mono text-slate-400">
+                      {{ getTriageModeForIncident(alloc.incident_id) }}
+                    </div>
+                  </td>
+                  @for (res of resourceKeys; track res) {
+                    <td class="px-3 py-3 text-right font-mono whitespace-nowrap">
+                      <div class="font-bold text-slate-900">
+                        {{ alloc.allocated_total[res] }} / {{ alloc.requested[res] }}
+                      </div>
+                      <div class="text-[10px] text-slate-500">
+                        L:{{ alloc.allocated_local[res] }}
+                        @if (alloc.allocated_negotiated[res] > 0) {
+                          <span class="text-sky-700 font-semibold"> +N:{{ alloc.allocated_negotiated[res] }}</span>
+                        }
+                      </div>
+                      @if (alloc.final_deficit[res] > 0) {
+                        <div class="text-[10px] font-bold text-rose-600">
+                          Deficit: {{ alloc.final_deficit[res] }}
+                        </div>
+                      }
+                    </td>
+                  }
+                  <td class="px-3 py-3 text-right font-mono whitespace-nowrap">
+                    <span
+                      class="font-bold"
+                      [ngClass]="alloc.fulfillment_pct >= 99.9 ? 'text-emerald-700' : 'text-amber-700'"
+                    >
+                      {{ alloc.fulfillment_pct }}%
+                    </span>
+                    @if (hasDeficit(alloc)) {
+                      <div class="text-[10px] text-rose-600 font-semibold">
+                        -{{ bundleTotal(alloc.final_deficit) }} unmet
+                      </div>
+                    } @else {
+                      <div class="text-[10px] text-emerald-600">Zero deficit</div>
+                    }
+                  </td>
+                  <td class="px-3 py-3">
+                    @if (alloc.negotiation_sources.length === 0) {
+                      <span class="text-[11px] text-slate-400">Local pool only</span>
+                    } @else {
+                      <div class="flex flex-wrap gap-1">
+                        @for (src of alloc.negotiation_sources; track src) {
+                          <span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200 font-medium">
+                            {{ src }}
+                          </span>
+                        }
+                      </div>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+
+    <!-- Row 4: Agent Communication (MessageBus) & Negotiation Logs -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+      <div class="px-5 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            (click)="activeLogTab.set('negotiations')"
+            class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer"
+            [ngClass]="
+              activeLogTab() === 'negotiations'
+                ? 'bg-slate-900 text-white'
+                : 'text-slate-600 hover:bg-slate-200/70'
+            "
+          >
+            Negotiation Rounds ({{ state()?.negotiations?.length ?? 0 }})
+          </button>
+          <button
+            type="button"
+            (click)="activeLogTab.set('message_bus')"
+            class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer"
+            [ngClass]="
+              activeLogTab() === 'message_bus'
+                ? 'bg-slate-900 text-white'
+                : 'text-slate-600 hover:bg-slate-200/70'
+            "
+          >
+            MessageBus Audit Log ({{ state()?.message_bus?.length ?? 0 }})
+          </button>
+          <button
+            type="button"
+            (click)="activeLogTab.set('runs_history'); loadRunsHistory()"
+            class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer"
+            [ngClass]="
+              activeLogTab() === 'runs_history'
+                ? 'bg-slate-900 text-white'
+                : 'text-slate-600 hover:bg-slate-200/70'
+            "
+          >
+            Viva Run History ({{ state()?.runs_count ?? 0 }})
+          </button>
+        </div>
+
+        @if (activeLogTab() === 'message_bus') {
+          <div class="flex items-center gap-1 flex-wrap">
+            @for (evt of eventFilters; track evt) {
+              <button
+                type="button"
+                (click)="selectedEventFilter.set(evt)"
+                class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold border transition cursor-pointer"
+                [ngClass]="
+                  selectedEventFilter() === evt
+                    ? 'bg-sky-600 text-white border-sky-600'
+                    : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
+                "
+              >
+                {{ evt }}
+              </button>
+            }
+          </div>
+        }
+      </div>
+
+      <!-- Tab 1: Negotiation Rounds -->
+      @if (activeLogTab() === 'negotiations') {
+        @if ((state()?.negotiations?.length ?? 0) === 0) {
+          <div class="p-8 text-center text-xs text-slate-500">
+            No inter-district negotiation rounds triggered yet. Run the Kalutara Dual Crisis or Stress Test preset to observe surplus borrowing and reserve protection.
+          </div>
+        } @else {
+          <div class="overflow-x-auto max-h-96 overflow-y-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-xs">
+              <thead class="bg-slate-50 text-slate-600 uppercase text-[10px] tracking-wider font-semibold sticky top-0">
+                <tr>
+                  <th class="px-3 py-2 text-left">Round</th>
+                  <th class="px-3 py-2 text-left">Incident</th>
+                  <th class="px-3 py-2 text-left">Transfer Path</th>
+                  <th class="px-3 py-2 text-left">Resource</th>
+                  <th class="px-3 py-2 text-right">Req</th>
+                  <th class="px-3 py-2 text-right">Donor Avail / Floor</th>
+                  <th class="px-3 py-2 text-right">Accepted</th>
+                  <th class="px-3 py-2 text-right">Donor Left</th>
+                  <th class="px-3 py-2 text-left">Status</th>
+                  <th class="px-3 py-2 text-left">Constraint / Decision Reason</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200">
+                @for (round of state()!.negotiations; track round.round_id) {
+                  <tr class="hover:bg-slate-50">
+                    <td class="px-3 py-2 font-mono font-bold text-slate-700">#{{ round.round_id }}</td>
+                    <td class="px-3 py-2 font-mono text-[11px] whitespace-nowrap">{{ round.incident_id }}</td>
+                    <td class="px-3 py-2 whitespace-nowrap">
+                      <span class="font-semibold text-slate-900">{{ round.donor_source }}</span>
+                      <span class="text-slate-400"> &rarr; </span>
+                      <span class="font-semibold text-sky-800">{{ round.requesting_district }}</span>
+                      <div class="text-[10px] text-slate-400 font-mono">{{ round.donor_tier }}</div>
+                    </td>
+                    <td class="px-3 py-2 font-mono font-semibold">{{ resourceLabels[round.resource_type] }}</td>
+                    <td class="px-3 py-2 text-right font-mono">{{ round.requested_qty }}</td>
+                    <td class="px-3 py-2 text-right font-mono text-slate-600">
+                      {{ round.donor_available_before }} / {{ round.donor_reserve_floor }}
+                    </td>
+                    <td class="px-3 py-2 text-right font-mono font-bold text-emerald-700">
+                      {{ round.accepted_qty }}
+                    </td>
+                    <td class="px-3 py-2 text-right font-mono">{{ round.donor_remaining_after }}</td>
+                    <td class="px-3 py-2 whitespace-nowrap">
+                      <span
+                        class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border"
+                        [ngClass]="negotiationStatusClass(round.status)"
+                      >
+                        {{ round.status }}
+                      </span>
+                    </td>
+                    <td class="px-3 py-2 text-[11px] text-slate-600 max-w-xs">{{ round.reason }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      }
+
+      <!-- Tab 2: MessageBus Audit Trail -->
+      @if (activeLogTab() === 'message_bus') {
+        @if (filteredMessages().length === 0) {
+          <div class="p-8 text-center text-xs text-slate-500">
+            No MessageBus events matching filter "{{ selectedEventFilter() }}".
+          </div>
+        } @else {
+          <div class="overflow-x-auto max-h-96 overflow-y-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-xs">
+              <thead class="bg-slate-50 text-slate-600 uppercase text-[10px] tracking-wider font-semibold sticky top-0">
+                <tr>
+                  <th class="px-3 py-2 text-left">ID</th>
+                  <th class="px-3 py-2 text-left">Time</th>
+                  <th class="px-3 py-2 text-left">Event Type</th>
+                  <th class="px-3 py-2 text-left">Sender &rarr; Recipient</th>
+                  <th class="px-3 py-2 text-left">Scope</th>
+                  <th class="px-3 py-2 text-left">Summary</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200">
+                @for (msg of filteredMessages(); track msg.id) {
+                  <tr class="hover:bg-slate-50">
+                    <td class="px-3 py-2 font-mono text-slate-500">#{{ msg.id }}</td>
+                    <td class="px-3 py-2 font-mono text-[11px] whitespace-nowrap text-slate-500">
+                      {{ formatTime(msg.timestamp) }}
+                    </td>
+                    <td class="px-3 py-2 whitespace-nowrap">
+                      <span
+                        class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border"
+                        [ngClass]="eventBadgeClass(msg.event_type)"
+                      >
+                        {{ msg.event_type }}
+                      </span>
+                    </td>
+                    <td class="px-3 py-2 whitespace-nowrap text-[11px]">
+                      <span class="font-semibold text-slate-800">{{ msg.sender }}</span>
+                      <span class="text-slate-400"> &rarr; </span>
+                      <span class="text-slate-700">{{ msg.recipient }}</span>
+                    </td>
+                    <td class="px-3 py-2 font-mono text-[11px] whitespace-nowrap text-slate-600">
+                      {{ msg.district || 'ALL' }}
+                      @if (msg.incident_id) {
+                        <span class="text-slate-400">/ {{ msg.incident_id }}</span>
+                      }
+                    </td>
+                    <td class="px-3 py-2 text-slate-700">{{ msg.summary }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      }
+
+      <!-- Tab 3: Viva Run History -->
+      @if (activeLogTab() === 'runs_history') {
+        @if (runsHistory().length === 0) {
+          <div class="p-8 text-center text-xs text-slate-500">
+            No persisted runs found in <span class="font-mono">data/runs_log.json</span> yet.
+          </div>
+        } @else {
+          <div class="overflow-x-auto max-h-96 overflow-y-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-xs">
+              <thead class="bg-slate-50 text-slate-600 uppercase text-[10px] tracking-wider font-semibold sticky top-0">
+                <tr>
+                  <th class="px-3 py-2 text-left">Run ID</th>
+                  <th class="px-3 py-2 text-left">Timestamp</th>
+                  <th class="px-3 py-2 text-left">Scenario</th>
+                  <th class="px-3 py-2 text-left">Mode</th>
+                  <th class="px-3 py-2 text-right">Incidents</th>
+                  <th class="px-3 py-2 text-right">Neg. Rounds</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200">
+                @for (run of runsHistory(); track run.run_id) {
+                  <tr class="hover:bg-slate-50">
+                    <td class="px-3 py-2 font-mono font-bold text-slate-800">{{ run.run_id }}</td>
+                    <td class="px-3 py-2 font-mono text-[11px] text-slate-500">{{ run.timestamp }}</td>
+                    <td class="px-3 py-2 font-semibold text-slate-900">{{ run.scenario_name }}</td>
+                    <td class="px-3 py-2 font-mono text-[11px]">{{ run.mode }}</td>
+                    <td class="px-3 py-2 text-right font-mono">{{ run.incidents.length }}</td>
+                    <td class="px-3 py-2 text-right font-mono">{{ run.negotiations.length }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      }
+    </section>
+  </main>
+</div>

@@ -1,0 +1,108 @@
+{
+  "metadata": {
+    "system": "Sri Lanka Disaster Management Centre (DMC) Hybrid Multi-Agent Coordination Pool",
+    "version": "1.0.0",
+    "resource_types": [
+      "boats",
+      "ambulances",
+      "helicopters",
+      "shelters",
+      "relief_packs"
+    ],
+    "negotiation_policy": {
+      "donor_reserve_ratio_idle": 0.25,
+      "donor_reserve_ratio_active_incident": 0.6,
+      "minimum_retained_units": {
+        "boats": 1,
+        "ambulances": 1,
+        "helicopters": 0,
+        "shelters": 1,
+        "relief_packs": 50
+      }
+    }
+  },
+  "districts": {
+    "Colombo": {
+      "province": "Western",
+      "sinhala_name": "කොළඹ",
+      "neighbors": ["Gampaha", "Kalutara", "Ratnapura"],
+      "resources": {
+        "boats": 14,
+        "ambulances": 18,
+        "helicopters": 3,
+        "shelters": 12,
+        "relief_packs": 1200
+      }
+    },
+    "Kalutara": {
+      "province": "Western",
+      "sinhala_name": "කළුතර",
+      "neighbors": ["Colombo", "Ratnapura", "Galle"],
+      "resources": {
+        "boats": 6,
+        "ambulances": 7,
+        "helicopters": 1,
+        "shelters": 6,
+        "relief_packs": 450
+      }
+    },
+    "Gampaha": {
+      "province": "Western",
+      "sinhala_name": "ගම්පහ",
+      "neighbors": ["Colombo", "Kandy", "Ratnapura"],
+      "resources": {
+        "boats": 10,
+        "ambulances": 11,
+        "helicopters": 1,
+        "shelters": 8,
+        "relief_packs": 800
+      }
+    },
+    "Ratnapura": {
+      "province": "Sabaragamuwa",
+      "sinhala_name": "රත්නපුර",
+      "neighbors": ["Kalutara", "Colombo", "Galle", "Kandy"],
+      "resources": {
+        "boats": 8,
+        "ambulances": 8,
+        "helicopters": 1,
+        "shelters": 7,
+        "relief_packs": 600
+      }
+    },
+    "Galle": {
+      "province": "Southern",
+      "sinhala_name": "ගාල්ල",
+      "neighbors": ["Kalutara", "Ratnapura"],
+      "resources": {
+        "boats": 9,
+        "ambulances": 9,
+        "helicopters": 1,
+        "shelters": 8,
+        "relief_packs": 700
+      }
+    },
+    "Kandy": {
+      "province": "Central",
+      "sinhala_name": "මහනුවර",
+      "neighbors": ["Gampaha", "Ratnapura", "Colombo"],
+      "resources": {
+        "boats": 4,
+        "ambulances": 10,
+        "helicopters": 2,
+        "shelters": 9,
+        "relief_packs": 750
+      }
+    }
+  },
+  "central_reserve": {
+    "name": "DMC National Central Reserve (Colombo HQ)",
+    "resources": {
+      "boats": 12,
+      "ambulances": 14,
+      "helicopters": 4,
+      "shelters": 10,
+      "relief_packs": 2000
+    }
+  }
+}
