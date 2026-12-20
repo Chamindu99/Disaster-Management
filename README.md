@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Intelligent Disaster Response & Emergency Coordination System
 
 **OUSL EEI6320 / EES6320 Mini Project (Project 2)** — Complete runnable Hybrid Multi-Agent prototype for Sri Lankan district-level disaster triage, deterministic resource allocation, and multi-round inter-district / central reserve negotiation.
@@ -176,3 +177,6 @@ npm run build
 3. Click **Reset Pools**, then run **Sinhala / Bilingual Monsoon Alert (රත්නපුර & මහනුවර)** to demonstrate Sinhala Unicode text extraction in `rule_fallback` or Gemini mode.
 4. Inspect **MessageBus Audit Log** filtered by `ALERT_RECEIVED`, `RISK_ASSESSED`, `ALLOCATION_PROPOSED`, `NEGOTIATION_REQUEST`, `ALLOCATION_FINALIZED`, and `FALLBACK_USED`.
 5. Click **Export JSON** and **Export CSV** to download clean appendix tables for the 5-page report, and open `data/runs_log.json` to inspect persisted viva history.
+=======
+# Disaster-Management
+>>>>>>> b80243660c28430906081aecdf52c738f622393e
